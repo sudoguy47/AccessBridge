@@ -1,0 +1,8 @@
+{
+  "name": "accessbridge-studio-backend",
+  "private": true,
+  "description": "axe-core is injected into Playwright-rendered pages by the scanner.",
+  "dependencies": {
+    "axe-core": "^4.10.2"
+  }
+}
