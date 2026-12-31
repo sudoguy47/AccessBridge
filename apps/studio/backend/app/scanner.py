@@ -54,6 +54,16 @@ AXE_FIX = {
 }
 
 
+def _format_wcag_criteria(raw: str | None) -> str | None:
+    if not raw or not raw.isdigit():
+        return raw
+    if len(raw) == 3:
+        return f"{raw[0]}.{raw[1]}.{raw[2]}"
+    if len(raw) == 4:
+        return f"{raw[0]}.{raw[1]}.{raw[2:]}"
+    return raw
+
+
 def _axe_findings(axe_result: dict) -> list[dict]:
     out = []
     for v in axe_result.get("violations", []) or []:
@@ -61,8 +71,14 @@ def _axe_findings(axe_result: dict) -> list[dict]:
         impact = (v.get("impact") or "moderate").lower()
         severity = impact if impact in ("critical", "serious", "moderate", "minor") else "moderate"
         tags = v.get("tags") or []
-        criteria = next((t.replace("wcag", "") for t in tags if t.startswith("wcag") and t[4:].isdigit()), None)
-        level = "AA" if "wcag2aa" in tags else ("A" if "wcag2a" in tags else "—")
+        raw_criteria = next((t.replace("wcag", "") for t in tags if t.startswith("wcag") and t[4:].isdigit()), None)
+        criteria = _format_wcag_criteria(raw_criteria)
+        if any(t in tags for t in ("wcag2aa", "wcag21aa", "wcag22aa")):
+            level = "AA"
+        elif any(t in tags for t in ("wcag2a", "wcag21a", "wcag22a")):
+            level = "A"
+        else:
+            level = "—"
         for node in v.get("nodes", []) or []:
             target = node.get("target") or []
             selector = ", ".join(str(t) for t in target) if isinstance(target, list) else str(target)
@@ -134,36 +150,65 @@ def _axe_js_path() -> Path | None:
     return None
 
 
-async def _scan_with_playwright(url: str) -> tuple[str, str, dict | None]:
+async def _scan_with_playwright(url: str) -> tuple[str, str, dict | None, int | None]:
     from playwright.async_api import async_playwright
 
     axe_path = _axe_js_path()
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(headless=True, args=["--no-sandbox"])
         try:
-            page = await browser.new_page()
+            context = await browser.new_context(
+                accept_downloads=False,
+                service_workers="block",
+            )
+            page = await context.new_page()
             page.set_default_timeout(NAV_TIMEOUT_MS)
+            context.on("page", lambda p: asyncio.create_task(p.close()))
+
+            validated_origins: dict[str, URLSecurityError | None] = {}
+            main_security_error: URLSecurityError | None = None
 
             async def guard(route):
-                scheme = urlsplit(route.request.url).scheme.lower()
+                nonlocal main_security_error
+                req_url = route.request.url
+                parts = urlsplit(req_url)
+                scheme = parts.scheme.lower()
                 if scheme not in ("http", "https"):
-                    await route.abort()
-                else:
-                    await route.continue_()
+                    await route.abort("blockedbyclient")
+                    return
+                origin_key = f"{scheme}://{(parts.hostname or '').lower()}:{parts.port or (443 if scheme == 'https' else 80)}"
+                if origin_key not in validated_origins:
+                    try:
+                        await asyncio.to_thread(resolve_and_validate, req_url)
+                        validated_origins[origin_key] = None
+                    except URLSecurityError as exc:
+                        validated_origins[origin_key] = exc
+                sec_err = validated_origins[origin_key]
+                if sec_err is not None:
+                    if route.request.is_navigation_request() and route.request.frame == page.main_frame:
+                        main_security_error = sec_err
+                    await route.abort("blockedbyclient")
+                    return
+                await route.continue_()
 
-            await page.route("**/*", guard)
-            resp = await page.goto(url, wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS)
+            await context.route("**/*", guard)
+            try:
+                resp = await page.goto(url, wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS)
+            except Exception:
+                if main_security_error is not None:
+                    raise main_security_error
+                raise
+            if main_security_error is not None:
+                raise main_security_error
             final_url = page.url
-            validate_url_syntax(final_url)
+            await asyncio.to_thread(resolve_and_validate, final_url)
             html = await page.content()
             axe_result = None
             if axe_path is not None:
                 await page.add_script_tag(path=str(axe_path))
                 axe_result = await page.evaluate("async () => await axe.run(document, {resultTypes: ['violations','passes','incomplete']})")
-            if resp is not None and resp.status and resp.status >= 400:
-                # Still analyse what rendered, but flag it in engine label via caller.
-                pass
-            return html, final_url, axe_result
+            http_status = resp.status if resp is not None else None
+            return html, final_url, axe_result, http_status
         finally:
             await browser.close()
 
@@ -204,13 +249,17 @@ async def scan_url(url: str) -> dict:
     resolve_and_validate(url)
     errors: list[str] = []
     try:
-        html, final_url, axe_result = await asyncio.wait_for(_scan_with_playwright(url), timeout=45)
+        html, final_url, axe_result, http_status = await asyncio.wait_for(_scan_with_playwright(url), timeout=45)
         engine = "playwright+axe-core" if axe_result else "playwright (axe-core unavailable)"
         report = analyze_html(html, final_url, engine, axe_result)
         report["resolved_url"] = final_url
+        if http_status is not None and http_status >= 400:
+            report["warnings"] = [f"The page returned HTTP {http_status}; findings reflect the rendered error page."]
         return report
+    except URLSecurityError:
+        raise
     except Exception as exc:  # fall back to static fetch, honestly labelled
-        errors.append(f"Browser scan unavailable ({type(exc).__name__}: {exc}). Static fetch used instead.")
+        errors.append(f"Browser scan unavailable ({type(exc).__name__}). Static fetch used instead.")
     html, final_url = await _scan_static(url)
     report = analyze_html(html, final_url, "static-fetch (Playwright unavailable — JS-rendered content and computed contrast were not fully checked)")
     report["resolved_url"] = final_url

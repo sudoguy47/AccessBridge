@@ -14,19 +14,25 @@ window.__accessBridgeLoaded = true;
 let prefs: Prefs = { ...DEFAULT_PREFS };
 const speech = new SpeechEngine(prefs);
 
+function disableInspector() {
+  if (prefs.inspector) {
+    prefs = { ...prefs, inspector: false };
+    void chrome.storage.local.set({ [PREFS_KEY]: prefs });
+  }
+}
+
 function refresh() {
   speech.setPrefs(prefs);
   applyVisual(prefs);
-  setInspector(prefs.inspector);
+  setInspector(prefs.inspector, disableInspector);
 }
 
 installKeyboardAssist(() => prefs, () => {
   closeReadingMode();
   closeInspectorPanel();
   if (prefs.inspector) {
-    prefs = { ...prefs, inspector: false };
     setInspector(false);
-    void chrome.storage.local.set({ [PREFS_KEY]: prefs });
+    disableInspector();
   }
 });
 
@@ -63,12 +69,15 @@ chrome.runtime.onMessage.addListener((msg: ContentRequest, _sender, sendResponse
       }
       case "get-voices": sendResponse(listVoices()); break;
       case "speech-state": sendResponse(speech.state); break;
-      case "open-reading-mode":
-        if (readingModeOpen()) closeReadingMode();
+      case "open-reading-mode": {
+        const wasOpen = readingModeOpen();
+        if (wasOpen) closeReadingMode();
         else openReadingMode(prefs, (blocks) => speech.readBlocks(blocks));
-        sendResponse({ ok: true }); break;
+        sendResponse({ ok: true, open: !wasOpen });
+        break;
+      }
       case "toggle-inspector":
-        prefs = { ...prefs, inspector: msg.on }; setInspector(msg.on); sendResponse({ ok: true }); break;
+        prefs = { ...prefs, inspector: msg.on }; setInspector(msg.on, disableInspector); sendResponse({ ok: true }); break;
       default: sendResponse({ ok: false });
     }
   } catch (err) {

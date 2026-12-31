@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import re
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString
 
 BENGALI_RE = re.compile(r"[\u0980-\u09FF]")
 LATIN_RE = re.compile(r"[A-Za-z]")
@@ -162,7 +162,12 @@ def run_custom_rules(html: str) -> tuple[list[dict], dict]:
         findings.append(_finding("DOC-LANG-001", html_el,
                                  after='<html lang="en">  <!-- or lang="bn" for Bangla pages -->'))
 
-    visible = soup.get_text(" ", strip=True)
+    visible_parts = [
+        str(t) for t in soup.find_all(string=True)
+        if type(t) is NavigableString
+        and getattr(t.parent, "name", None) not in ("script", "style", "noscript", "template")
+    ]
+    visible = " ".join(visible_parts)
     bn = len(BENGALI_RE.findall(visible))
     en = len(LATIN_RE.findall(visible))
     total_letters = bn + en

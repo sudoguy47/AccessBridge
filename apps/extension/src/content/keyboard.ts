@@ -20,16 +20,17 @@ function step(dir: 1 | -1): void {
 }
 
 function nextHeading(): void {
-  const heads = Array.from(document.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,h6"));
-  const cur = document.activeElement;
-  const after = heads.find((h) => {
+  const heads = Array.from(document.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,h6")).filter((h) => {
     const r = h.getBoundingClientRect();
-    return r.bottom > 0 && !(cur && h.contains(cur));
-  }) || heads[0];
-  if (after) {
-    after.setAttribute("tabindex", "-1");
-    after.focus({ preventScroll: false });
-  }
+    return r.width > 0 && r.height > 0;
+  });
+  if (!heads.length) return;
+  const cur = document.activeElement as HTMLElement | null;
+  const curIdx = heads.findIndex((h) => cur !== null && (h === cur || h.contains(cur)));
+  const next = curIdx === -1 ? heads[0] : heads[(curIdx + 1) % heads.length];
+  if (!next.hasAttribute("tabindex")) next.setAttribute("tabindex", "-1");
+  next.focus({ preventScroll: false });
+  next.scrollIntoView({ block: "nearest" });
 }
 
 /**

@@ -42,7 +42,7 @@ header.site {
 .brand { display: flex; align-items: center; gap: .6rem; font-weight: 800; color: var(--text); text-decoration: none; font-size: 1.05rem; }
 .brand-mark {
   width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center;
-  background: var(--accent-strong); color: #fff; font-weight: 900; font-size: .8rem;
+  background: var(--accent); color: var(--accent-text); font-weight: 900; font-size: .8rem;
 }
 nav[aria-label="Primary"] ul { display: flex; gap: 1.1rem; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
 nav[aria-label="Primary"] a { color: var(--muted); text-decoration: none; font-size: .95rem; }
@@ -59,8 +59,8 @@ nav[aria-label="Primary"] a:hover { color: var(--text); text-decoration: underli
   text-decoration: none; cursor: pointer; font-family: inherit;
 }
 .btn:hover { border-color: var(--accent); }
-.btn-primary { background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; }
-.btn-primary:hover { background: #2f7bf5; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.btn-primary:hover { background: #8ac2ff; border-color: #8ac2ff; }
 .btn-small { padding: .4rem .8rem; font-size: .88rem; }
 section.block { padding: 2rem 0; border-top: 1px solid var(--border); }
 section.block h2 { font-size: 1.45rem; margin: 0 0 .6rem; }

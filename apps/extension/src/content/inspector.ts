@@ -16,6 +16,10 @@ function approxName(el: HTMLElement): string {
   }
   const wrap = el.closest("label");
   if (wrap?.textContent?.trim()) return wrap.textContent.trim().slice(0, 120);
+  if (el.tagName === "IMG") {
+    const alt = el.getAttribute("alt")?.trim();
+    if (alt) return alt;
+  }
   return (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160) || el.getAttribute("title") || "";
 }
 
@@ -23,7 +27,7 @@ function describe(el: HTMLElement): string {
   const tag = el.tagName.toLowerCase();
   const role = el.getAttribute("role") || (tag === "button" ? "button" : tag === "a" ? "link" : tag === "img" ? "img" : "—");
   const name = approxName(el);
-  const interactive = /^(BUTTON|A|INPUT|SELECT|TEXTAREA)$/.test(tag) || !!el.closest("a,button") || el.hasAttribute("tabindex");
+  const interactive = /^(button|a|input|select|textarea)$/.test(tag) || !!el.closest("a,button") || el.hasAttribute("tabindex");
   const hint = tag === "button" || (tag === "a" && el.hasAttribute("href")) ? "Activate with Enter (or Space for buttons)."
     : tag === "input" || tag === "textarea" ? "Type directly; Tab moves to the next field."
     : interactive ? "Focus it with Tab, then activate with Enter/Space."
@@ -38,7 +42,7 @@ function describe(el: HTMLElement): string {
   ].join("\n");
 }
 
-function showPanel(text: string): void {
+function showPanel(text: string, onClose?: () => void): void {
   closeInspectorPanel();
   const panel = document.createElement("section");
   panel.id = PANEL_ID;
@@ -51,7 +55,10 @@ function showPanel(text: string): void {
   const btn = document.createElement("button");
   btn.type = "button"; btn.textContent = "Close (Esc)";
   btn.style.cssText = "padding:6px 12px;border-radius:8px;border:1px solid #45536a;background:#16202e;color:#f2f5fa;cursor:pointer";
-  btn.addEventListener("click", closeInspectorPanel);
+  btn.addEventListener("click", () => {
+    setInspector(false);
+    onClose?.();
+  });
   panel.append(pre, btn);
   document.documentElement.appendChild(panel);
   btn.focus();
@@ -59,18 +66,18 @@ function showPanel(text: string): void {
 
 export function closeInspectorPanel(): void { document.getElementById(PANEL_ID)?.remove(); }
 
-export function setInspector(on: boolean): void {
+export function setInspector(on: boolean, onDisable?: () => void): void {
   closeInspectorPanel();
   if (handler && active) document.removeEventListener("click", handler, true);
   handler = null; active = false;
   if (!on) return;
   active = true;
-  showPanel("Inspector on: click any element on the page to inspect it. Press Esc to exit.");
+  showPanel("Inspector on: click any element on the page to inspect it. Press Esc to exit.", onDisable);
   handler = (e: MouseEvent) => {
     const t = e.target as HTMLElement;
     if (t.closest(`#${PANEL_ID}`)) return;
     e.preventDefault(); e.stopPropagation();
-    showPanel(describe(t));
+    showPanel(describe(t), onDisable);
   };
   document.addEventListener("click", handler, true);
 }

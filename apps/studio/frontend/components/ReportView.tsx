@@ -20,9 +20,14 @@ function CopyButton({ text, label }: { text: string; label: string }) {
     window.setTimeout(() => setState("Copy code suggestion"), 2500);
   }
   return (
-    <button type="button" className="btn btn-small" onClick={copy} aria-label={`${label}: copy suggested code`}>
-      {state}
-    </button>
+    <>
+      <button type="button" className="btn btn-small" onClick={copy}>
+        {state} <span className="sr-only">for {label}</span>
+      </button>
+      <span className="sr-only" role="status" aria-live="polite">
+        {state === "Copy code suggestion" ? "" : state}
+      </span>
+    </>
   );
 }
 
@@ -34,7 +39,7 @@ function FindingCard({ f }: { f: Finding }) {
         WCAG {f.wcag.version ?? "2.2"} {f.wcag.criteria ?? "—"} (Level {f.wcag.level ?? "—"})
         {f.wcag.name ? ` ${f.wcag.name}` : ""} · Rule {f.rule_id} · Detected by {f.engine} · {f.detection}
       </span>
-      <h3>{f.title}</h3>
+      <h4>{f.title}</h4>
       <p><strong>Why it matters:</strong> {f.user_impact}</p>
       <p className="meta">
         Affected element: <code className="selector">{f.selector}</code>
@@ -59,15 +64,17 @@ function FindingCard({ f }: { f: Finding }) {
 }
 
 export default function ReportView({
-  scan, comparison, onRescan, rescanning,
+  scan, comparison, onRescan, rescanning, headingLevel = 2,
 }: {
   scan: ScanRecord;
   comparison?: Comparison | null;
   onRescan?: () => void;
   rescanning?: boolean;
+  headingLevel?: 1 | 2;
 }) {
   const { report } = scan;
   const s = report.summary;
+  const axeRan = (report.engine ?? "").includes("axe-core");
   const grouped = SEV_ORDER.map((sev) => ({
     sev, items: report.findings.filter((f) => f.severity === sev),
   })).filter((g) => g.items.length > 0);
@@ -75,7 +82,7 @@ export default function ReportView({
 
   return (
     <section aria-labelledby="report-heading">
-      <h2 id="report-heading">Scan report</h2>
+      {headingLevel === 1 ? <h1 id="report-heading">Scan report</h1> : <h2 id="report-heading">Scan report</h2>}
       <p className="meta">
         Source: <strong>{scan.source_type === "live-url" ? "Live URL scan" : "Supplied HTML (demo fixture analysis)"}</strong>
         {" · "}Engine: {report.engine}
@@ -106,7 +113,7 @@ export default function ReportView({
         </div>
       </div>
 
-      {"axe_passed_checks" in s && (
+      {axeRan && "axe_passed_checks" in s && (
         <p className="hint">
           axe-core also reported {String(s.axe_passed_checks)} passed checks and {String(s.axe_incomplete_checks)} checks
           that need manual review. Passed automated checks do <strong>not</strong> prove WCAG compliance — see the

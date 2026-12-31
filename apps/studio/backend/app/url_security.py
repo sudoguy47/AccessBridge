@@ -30,8 +30,11 @@ def is_blocked_ip(ip: str) -> bool:
         addr = ipaddress.ip_address(ip)
     except ValueError:
         return True  # unparseable -> treat as unsafe
+    if getattr(addr, "ipv4_mapped", None) is not None:
+        addr = addr.ipv4_mapped
     return (
-        addr.is_private
+        not addr.is_global
+        or addr.is_private
         or addr.is_loopback
         or addr.is_link_local
         or addr.is_multicast
@@ -52,7 +55,7 @@ def validate_url_syntax(url: str) -> str:
         raise URLSecurityError("Only http:// and https:// URLs can be scanned.")
     if parts.username or parts.password:
         raise URLSecurityError("URLs with embedded credentials are not allowed.")
-    host = (parts.hostname or "").lower()
+    host = (parts.hostname or "").lower().rstrip(".")
     if not host:
         raise URLSecurityError("URL must include a host name.")
     if host in BLOCKED_HOSTNAMES or host.endswith(BLOCKED_SUFFIXES):

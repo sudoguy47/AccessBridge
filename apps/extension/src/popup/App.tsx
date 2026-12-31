@@ -33,7 +33,7 @@ export default function App() {
       await sendToTab({ type: "apply-prefs", prefs: next });
       if (announce) setStatus(announce);
     } catch {
-      setStatus("Preferences saved. They will apply on the next page you open or reload.");
+      setStatus("Preferences saved locally. Open this popup on a standard web page to apply them.");
     }
   }, []);
 
@@ -41,11 +41,13 @@ export default function App() {
 
   async function act(msg: ContentRequest, label: string) {
     try {
-      const res = (await sendToTab(msg)) as SpeechState | VoiceInfo[] | { ok?: boolean; error?: string };
+      const res = (await sendToTab(msg)) as SpeechState | VoiceInfo[] | { ok?: boolean; open?: boolean; error?: string };
       if (Array.isArray(res)) { setVoices(res); setStatus(res.length ? `${res.length} voices available.` : "No voices reported by this browser yet."); }
       else if (res && typeof res === "object" && "speaking" in res) {
         setSpeech(res as SpeechState);
         setStatus((res as SpeechState).message || label);
+      } else if (res && typeof res === "object" && "open" in res) {
+        setStatus(res.open ? "Reading view opened. Press Esc to exit." : "Reading view closed.");
       } else if (res && typeof res === "object" && (res as { error?: string }).error) {
         setStatus(String((res as { error?: string }).error));
       } else setStatus(label);
@@ -59,7 +61,7 @@ export default function App() {
     setPrefs(DEFAULT_PREFS);
     try { await sendToTab({ type: "reset-prefs" }); } catch { /* page may forbid injection */ }
     setSpeech(null);
-    setStatus("All AccessBridge settings reset to defaults for this page and future pages.");
+    setStatus("All AccessBridge settings reset to defaults.");
   }
 
   const toggle = (key: keyof Prefs) => (

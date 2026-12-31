@@ -20,7 +20,7 @@ export default function ResultsPage({ params }: { params: Promise<{ id: string }
   async function rescan() {
     setBusy(true); setError(null);
     try {
-      const res = await api.rescan(id);
+      const res = await api.rescan(scan?.id ?? id);
       setScan(res.scan); setComparison(res.comparison);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Rescan failed.");
@@ -30,9 +30,10 @@ export default function ResultsPage({ params }: { params: Promise<{ id: string }
   return (
     <div className="wrap" style={{ paddingTop: "1.5rem" }}>
       <p><Link href="/#scanner">← Back to scanner</Link></p>
+      {!scan && <h1>Scan report</h1>}
       {error && <div className="alert alert-error" role="alert">{error}</div>}
       {!scan && !error && <p role="status">Loading scan report…</p>}
-      {scan && <ReportView scan={scan} comparison={comparison} onRescan={rescan} rescanning={busy} />}
+      {scan && <ReportView scan={scan} comparison={comparison} onRescan={rescan} rescanning={busy} headingLevel={1} />}
     </div>
   );
 }

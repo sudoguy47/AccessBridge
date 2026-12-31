@@ -169,7 +169,7 @@ export default function Home() {
         <div className="grid grid-3">
           {FIXTURES.map((f) => (
             <div className="card" key={f.file}>
-              <h3>{f.label}</h3>
+              <h4>{f.label}</h4>
               <p>{f.note}</p>
               <button type="button" className="btn btn-small" disabled={busy !== null}
                       onClick={() => runFixture(f.file, f.label)} aria-busy={busy === f.file}>
@@ -201,6 +201,7 @@ export default function Home() {
                     <td className="selector"><code>{h.url ?? "—"}</code></td>
                     <td>{h.engine ?? "—"}</td>
                     <td><button type="button" className="btn btn-small" disabled={busy !== null}
+                                aria-label={`View report for ${h.url ?? h.id}`}
                                 onClick={() => openHistory(h.id)}>View report</button></td>
                   </tr>
                 ))}

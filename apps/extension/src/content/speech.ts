@@ -15,7 +15,8 @@ export function extractBlocks(root: ParentNode = document): string[] {
     if (t.length >= 2 && t !== out[out.length - 1]) out.push(t);
   }
   if (!out.length) {
-    const t = (root.textContent || "").replace(/\s+/g, " ").trim();
+    const raw = (root instanceof Document ? root.body?.innerText : (root as HTMLElement).innerText) || "";
+    const t = raw.replace(/\s+/g, " ").trim();
     if (t) out.push(t.slice(0, 4000));
   }
   return out;
@@ -32,6 +33,7 @@ export class SpeechEngine {
   private blocks: string[] = [];
   private index = -1;
   private prefs: Prefs;
+  private runId = 0;
   message = "";
 
   constructor(prefs: Prefs) { this.prefs = prefs; }
@@ -56,7 +58,6 @@ export class SpeechEngine {
     const bn = () => voices.find((v) => v.lang.toLowerCase().startsWith("bn"));
     const en = () => voices.find((v) => v.lang.toLowerCase().startsWith("en")) || voices[0];
     const wantBn = this.prefs.speechLang === "bn" || (this.prefs.speechLang === "auto" && /[\u0980-\u09FF]/.test(text));
-    void bn;
     if (wantBn) {
       const v = bn();
       if (!v) this.message = "No Bangla voice is available in this browser/OS, so Bangla text will be read with the default voice (pronunciation may be poor). Install a Bangla voice in your system settings for better results.";
@@ -67,6 +68,7 @@ export class SpeechEngine {
 
   private speakCurrent(): void {
     if (this.index < 0 || this.index >= this.blocks.length) return;
+    const currentRun = ++this.runId;
     const text = this.blocks[this.index];
     const u = new SpeechSynthesisUtterance(text);
     u.rate = this.prefs.speechRate;
@@ -74,11 +76,17 @@ export class SpeechEngine {
     const v = this.pickVoice(text);
     if (v) { u.voice = v; u.lang = v.lang; }
     u.onend = () => {
-      if (this.index < this.blocks.length - 1 && speechSynthesis.speaking === false) {
-        // natural advance only when not cancelled for navigation
+      if (currentRun !== this.runId) return;
+      if (this.index >= 0 && this.index < this.blocks.length - 1) {
+        this.index++;
+        this.speakCurrent();
       }
     };
-    u.onerror = () => { this.message = "Speech was interrupted by the browser."; };
+    u.onerror = (ev) => {
+      if (currentRun !== this.runId) return;
+      if (ev.error === "canceled" || ev.error === "interrupted") return;
+      this.message = "Speech was interrupted by the browser.";
+    };
     speechSynthesis.cancel();
     speechSynthesis.speak(u);
   }
@@ -107,7 +115,12 @@ export class SpeechEngine {
 
   pause(): SpeechState { speechSynthesis?.pause(); return this.state; }
   resume(): SpeechState { speechSynthesis?.resume(); return this.state; }
-  stop(): SpeechState { speechSynthesis?.cancel(); this.index = -1; return this.state; }
+  stop(): SpeechState {
+    this.runId++;
+    speechSynthesis?.cancel();
+    this.index = -1;
+    return this.state;
+  }
   next(): SpeechState {
     if (this.index < this.blocks.length - 1) { this.index++; this.speakCurrent(); }
     return this.state;

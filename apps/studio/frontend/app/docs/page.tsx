@@ -41,11 +41,11 @@ npm install && npm run build     # creates dist/
 
       <h2>How scanning works</h2>
       <ol>
-        <li>URL validation: http/https only; credentials in URLs refused.</li>
-        <li>SSRF guard: the host is resolved and every answer must be a public address — localhost, private, link-local and metadata addresses are blocked. Redirects are re-validated.</li>
-        <li>Playwright renders the page (JavaScript included), non-http(s) subresource requests are aborted, and axe-core runs in the page.</li>
+        <li>URL validation: http/https only; credentials in URLs and blocked local hostnames refused.</li>
+        <li>SSRF guard: the host is resolved and every answer must be a globally routable public IP — localhost, private, CGNAT, link-local, and metadata addresses are blocked.</li>
+        <li>Playwright renders the page (JavaScript included) in a context with downloads and service workers blocked; context-level routing validates HTTP(S) requests and redirects and aborts non-public or non-http(s) requests before axe-core runs in the page.</li>
         <li>Deterministic custom rules check document language, script/language mismatch, possible legacy Bangla fonts, heading order, image alt text, form labels, button/link names, and positive tabindex.</li>
-        <li>If the browser path is unavailable, a static fetch fallback is used and the report says so explicitly.</li>
+        <li>If the browser path is unavailable for a non-security reason, a static fetch fallback (with hop-by-hop redirect validation) is used and the report says so explicitly.</li>
       </ol>
 
       <h2>Technology &amp; disclosures</h2>
@@ -56,7 +56,7 @@ npm install && npm run build     # creates dist/
           <tr><td>FastAPI / Pydantic (Python)</td><td>Studio API</td><td>Submitted URLs / fixture HTML</td></tr>
           <tr><td>Playwright (Chromium)</td><td>Renders scanned pages locally on the server</td><td>The public URL you submit</td></tr>
           <tr><td>axe-core (Deque)</td><td>Automated WCAG-rule checks in the page</td><td>Runs in-page; results only</td></tr>
-          <tr><td>BeautifulSoup</td><td>Static fallback parsing</td><td>Fetched HTML on the server</td></tr>
+          <tr><td>BeautifulSoup</td><td>Deterministic custom rules and static fallback parsing</td><td>Rendered or fetched HTML on the server</td></tr>
           <tr><td>SQLite</td><td>Scan history (derived findings only)</td><td>Reports, not raw page sources</td></tr>
           <tr><td>Web Speech API</td><td>Extension read-aloud (browser-native)</td><td>Stays in your browser/OS voices</td></tr>
           <tr><td>Generative AI</td><td><strong>Not used in this MVP</strong> — disabled by default, no API key, no transmission</td><td>None</td></tr>
@@ -72,8 +72,8 @@ npm install && npm run build     # creates dist/
         on if the Organizing Committee independently confirms it through an official portal clarification.
       </p>
       <ul>
-        <li>Scanner: SSRF/DNS checks, redirect revalidation, timeouts, 2 MB size caps, no authentication bypass, no cookie/credential collection.</li>
-        <li>Extension: minimum permissions, preferences only in <code>chrome.storage.local</code>, no browsing-history collection, no page-content uploads.</li>
+        <li>Scanner: SSRF/DNS checks, context-level Playwright HTTP(S) route validation, static redirect revalidation, timeouts, 2 MB size caps, no authentication bypass, no cookie/credential collection.</li>
+        <li>Extension: minimum permissions (<code>storage</code>, <code>activeTab</code>, <code>scripting</code>), preferences only in <code>chrome.storage.local</code>, no browsing-history collection, no page-content uploads.</li>
         <li>Secrets: environment variables only; none are committed to this repository.</li>
       </ul>
 
@@ -82,8 +82,8 @@ npm install && npm run build     # creates dist/
         <li>Automated scanning cannot catch every accessibility barrier and never proves WCAG compliance.</li>
         <li>Contrast and JavaScript-rendered checks need the Playwright path; the static fallback says so when used.</li>
         <li>Bangla voice quality depends on voices installed in your operating system/browser.</li>
-        <li>The extension enhances pages temporarily; it does not repair a website&apos;s source code and is not a replacement for screen readers (NVDA/JAWS/VoiceOver/TalkBack).</li>
-        <li>DNS-rebinding risk is reduced by resolution checks and redirect revalidation, not eliminated in all network topologies.</li>
+        <li>The extension enhances pages temporarily on user action; it does not repair a website&apos;s source code and is not a replacement for screen readers (NVDA/JAWS/VoiceOver/TalkBack).</li>
+        <li>DNS-rebinding (TOCTOU) and WebSocket risks are reduced by pre-checks and HTTP(S) route validation, not eliminated in all network topologies; run the backend network-isolated in production.</li>
         <li>Chrome desktop only for the extension; no Android browser claim is made.</li>
       </ul>
       <p><Link href="/privacy">Privacy policy</Link> · <Link href="/install">Install the extension</Link></p>

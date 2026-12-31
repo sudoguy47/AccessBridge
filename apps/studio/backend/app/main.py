@@ -58,7 +58,10 @@ async def create_scan(req: ScanRequest):
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:  # timeout / network
-        raise HTTPException(status_code=502, detail=f"Scan failed: {exc}") from exc
+        raise HTTPException(
+            status_code=502,
+            detail="Scan failed due to a network, timeout, or browser rendering error.",
+        ) from exc
     record = save_scan(report.get("url") or req.url, "live-url", report)
     return {"scan": record, "comparison": None}
 
@@ -110,6 +113,9 @@ async def rescan(scan_id: str):
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Rescan failed: {exc}") from exc
+        raise HTTPException(
+            status_code=502,
+            detail="Rescan failed due to a network, timeout, or browser rendering error.",
+        ) from exc
     record = save_scan(url, "live-url", report)
     return {"scan": record, "comparison": compare_reports(previous["report"], report)}

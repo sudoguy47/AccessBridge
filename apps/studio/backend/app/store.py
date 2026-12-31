@@ -8,7 +8,7 @@ import threading
 import uuid
 from datetime import datetime, timezone
 
-DB_PATH = os.environ.get("ACCESSBRIDGE_DB", os.path.join(os.path.dirname(__file__), "..", "scans.db"))
+DB_PATH = os.environ.get("ACCESSBRIDGE_DB") or os.path.join(os.path.dirname(__file__), "..", "scans.db")
 _lock = threading.Lock()
 
 
@@ -64,13 +64,24 @@ def _key(f: dict) -> tuple:
 
 
 def compare_reports(old: dict, new: dict) -> dict:
-    old_map = {_key(f): f for f in old.get("findings", [])}
+    old_engine = str(old.get("engine") or "")
+    new_engine = str(new.get("engine") or "")
+    axe_dropped = ("axe-core" in old_engine) and ("axe-core" not in new_engine)
+
+    old_findings = old.get("findings", [])
+    if axe_dropped:
+        old_findings = [f for f in old_findings if f.get("engine") != "axe-core"]
+
+    old_map = {_key(f): f for f in old_findings}
     new_map = {_key(f): f for f in new.get("findings", [])}
     resolved = [old_map[k] for k in old_map.keys() - new_map.keys()]
     introduced = [new_map[k] for k in new_map.keys() - old_map.keys()]
     remaining = [new_map[k] for k in old_map.keys() & new_map.keys()]
+    note = "Comparison is by rule + element selector between two scans. An issue is listed as resolved only when a later real scan no longer detects it."
+    if axe_dropped:
+        note += " Warning: the new scan did not run axe-core, so previous axe-core findings were excluded rather than marked resolved."
     return {
         "resolved": resolved, "new": introduced, "remaining": remaining,
         "counts": {"resolved": len(resolved), "new": len(introduced), "remaining": len(remaining)},
-        "note": "Comparison is by rule + element selector between two scans. An issue is listed as resolved only when a later real scan no longer detects it.",
+        "note": note,
     }
