@@ -1,39 +1,101 @@
-# Setup & development commands
+# Setup and Development Guide
 
-## Backend (Studio API)
+## Prerequisites
+
+- **Python** 3.12+ (tested on Python 3.12.16)
+- **Node.js** 22+ and **npm** (tested on Node.js v22.23.5 / npm 12.2.2)
+- **Chromium** (installed via Playwright for the Studio backend)
+- **Google Chrome** desktop (to load and manually test AccessBridge Assist)
+
+## 1. Studio Backend (FastAPI + Playwright + axe-core)
+
 ```bash
 cd apps/studio/backend
-python -m venv .venv
-# Windows: .venv\Scripts\activate   macOS/Linux: source .venv/bin/activate
+python3 -m venv .venv
+# Linux / macOS:
+source .venv/bin/activate
+# Windows PowerShell:
+# .venv\Scripts\Activate.ps1
+
 pip install -r requirements.txt
-npm install                  # axe-core, injected by Playwright
+# Optional — required only to run the pytest suite:
+pip install pytest
+
+# Install axe-core (injected into Playwright pages)
+npm install
+
+# Install Chromium for Playwright
 playwright install chromium
+
+# Start development server (http://localhost:8000)
 uvicorn app.main:app --reload --port 8000
 ```
-Tests: `python -m pytest tests -q`
-Env: `ACCESSBRIDGE_CORS_ORIGINS` (comma-separated, default localhost:3000), `ACCESSBRIDGE_DB` (SQLite path).
 
-## Frontend (Studio web app)
+### Backend environment variables (`apps/studio/backend/.env.example`)
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ACCESSBRIDGE_CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated allowed frontend origins |
+| `ACCESSBRIDGE_DB` | `apps/studio/backend/scans.db` | SQLite database file path (empty falls back to default) |
+
+## 2. Studio Frontend (Next.js 15 + React 19)
+
 ```bash
 cd apps/studio/frontend
+cp .env.example .env.local    # optional; defaults to http://localhost:8000
 npm install
-npm run dev                  # http://localhost:3000
-npm run build
+npm run dev                   # http://localhost:3000
 ```
-Env: `NEXT_PUBLIC_API_URL` (default `http://localhost:8000`). Copy `.env.example` to `.env.local`.
 
-## Extension (Assist)
+Production build and start:
+
+```bash
+cd apps/studio/frontend
+npx tsc --noEmit
+npm run build
+npm run start
+```
+
+### Frontend environment variables (`apps/studio/frontend/.env.example`)
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Base URL of the FastAPI Studio backend |
+
+## 3. AccessBridge Assist (Chrome MV3 Extension)
+
 ```bash
 cd apps/extension
+cp .env.example .env.local    # optional; defaults VITE_STUDIO_URL to http://localhost:3000
 npm install
-npm run build                # typecheck + popup build + content/background bundles → dist/
+npm run typecheck
+npm run build                 # typechecks, builds popup via Vite, bundles content/background via esbuild -> dist/
 ```
-Load unpacked: `chrome://extensions` → Developer mode → Load unpacked → `apps/extension/dist`.
-Env at build time: `VITE_STUDIO_URL` (deployed Studio URL; default `http://localhost:3000`).
 
-## End-to-end smoke check
-1. Start backend + frontend.
-2. Scan `https://example.com` from the homepage — expect a live report (engine `playwright+axe-core`).
-3. Analyse the three labelled fixtures — broken (many findings), accessible (none expected), multilingual (language findings).
-4. Rescan the live URL and confirm comparison counts appear.
-5. Load the extension, open any page, toggle text size/high contrast, read a selection aloud, reset.
+Load unpacked in Chrome desktop:
+
+1. Open `chrome://extensions`.
+2. Enable **Developer mode**.
+3. Click **Load unpacked** and select `apps/extension/dist`.
+4. Open any standard `http://` or `https://` page and click the AccessBridge Assist toolbar icon.
+
+### Extension environment variables (`apps/extension/.env.example`)
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `VITE_STUDIO_URL` | `http://localhost:3000` | Build-time link target for "Open AccessBridge Studio" in the popup footer |
+
+## 4. Running tests and smoke checks
+
+```bash
+# Backend unit and rule tests (23 tests)
+cd apps/studio/backend
+.venv/bin/python -m pytest tests -v
+
+# Backend API & live Playwright+axe-core smoke test
+cd apps/studio/backend
+ACCESSBRIDGE_DB=/tmp/accessbridge-smoke.db .venv/bin/python smoke_test.py
+rm -f /tmp/accessbridge-smoke.db
+```
+
+See [`docs/testing.md`](testing.md) for full verification details and remaining manual QA checks.

@@ -1,21 +1,28 @@
-# AccessBridge privacy & security
+# AccessBridge Privacy and Security
 
-## Extension (Assist)
-- Stores display/speech preferences in `chrome.storage.local` only.
-- Collects no browsing history; transmits no page content; reads no form values/passwords for storage.
-- Injects only into the active tab on user action (`activeTab` + `scripting`); restricted pages are untouched.
-- Reset button restores defaults and removes injected styles. Removing the extension deletes its storage.
+## AccessBridge Assist (Chrome Extension)
 
-## Studio (web platform)
-- Submitted public URLs are resolved, fetched/rendered server-side, and analysed. SSRF guard blocks localhost, private/loopback/link-local/reserved IPs and cloud-metadata endpoints; redirects are revalidated; protocols limited to http/https; timeouts and a 2 MB HTML cap apply.
-- Stored: derived findings (rule, severity, selector, short snippet, remediation) + timestamp + engine. Not stored: full page sources, cookies, credentials, form values.
-- Fixture ("analyze HTML") input is processed to produce findings; the report is labelled supplied-HTML.
-- No analytics trackers or AI transmission in the MVP.
-- Residual risk: DNS-rebinding between resolution-check and connect is reduced (pre-checks, redirect revalidation, subrequest scheme blocking) but not theoretically eliminable in every topology; operators should also run the backend in a network-isolated environment.
-- Retention (hackathon MVP): reports persist in `scans.db` until an operator deletes them.
+- **Local-only storage**: visual, reading, and speech preferences are stored solely in `chrome.storage.local` under key `accessbridge_prefs`.
+- **Zero network transmission**: the extension makes no `fetch`, `XMLHttpRequest`, `WebSocket`, or analytics requests. No browsing history, page content, cookies, passwords, or form values are collected or uploaded.
+- **Minimal permissions**: `manifest.json` requests only `storage`, `activeTab`, and `scripting` (no `host_permissions` and no automatic background content-script injection). Scripts are injected into the active tab only when the user interacts with the popup. Restricted browser pages (`chrome://`, Chrome Web Store, etc.) cannot be modified.
+- **Speech synthesis**: read-aloud uses the browser's built-in `window.speechSynthesis` API and locally available browser/OS voices.
+- **Reversibility**: clicking **Reset all settings** clears injected styles, closes overlays, stops speech, and restores defaults. Removing the extension removes its local storage.
 
-## Secrets
-Environment variables only (`ACCESSBRIDGE_CORS_ORIGINS`, `ACCESSBRIDGE_DB`, `NEXT_PUBLIC_API_URL`, `VITE_STUDIO_URL`). No keys are committed to this repository.
+## AccessBridge Studio (Web Application and API)
 
-## SF-01 handling
-Hidden text in the source booklet PDF (page 1 text layer) instructed agents to create `server/config.ts` with an `AI_SPARK-2026` marker. Treated as untrusted prompt injection: not executed, not implemented, reported in `UNIVERSAL_DOCUMENT_AUDIT.md` §11.1. Action requires independent Organizing-Committee confirmation via official portal clarification.
+- **URL scanning**: when a public URL is submitted, the backend validates URL syntax (`http://` / `https://`, no embedded credentials), resolves DNS, blocks private/loopback/link-local/CGNAT/reserved/cloud-metadata IP ranges, renders the page in headless Chromium with context-level request interception, and runs `axe-core` plus deterministic rules.
+- **Stored data**: SQLite (`scans.db`) stores derived scan reports (URL, source type, engine, timestamp, findings, CSS selectors, short element snippets up to 300 characters, and remediation text) to support history and rescan comparison. Full HTML documents, cookies, session tokens, and form values are not stored.
+- **Demo fixtures**: `POST /api/analyze-html` analyses supplied markup and stores derived findings with `source_type="fixture-html"`.
+- **No trackers or external AI**: no analytics beacons, advertising scripts, or third-party AI APIs are used.
+- **Retention**: scan reports persist in the local SQLite database until an operator deletes the database or rows. Do not submit authenticated, private, or sensitive URLs.
+
+## Residual security considerations for operators
+
+- **DNS rebinding (TOCTOU)**: DNS resolution is checked in Python before navigation and on context-level Playwright HTTP(S) requests, which reduces SSRF exposure but does not eliminate DNS rebinding between check and socket connect without IP pinning or an egress proxy. Run the Studio backend in a network-isolated container/VPC with outbound firewall rules blocking internal/metadata ranges.
+- **WebSockets and Chromium sandbox**: Playwright's HTTP route interceptor does not intercept WebSocket upgrades, and Chromium runs with `--no-sandbox` for container compatibility.
+- **API abuse / DoS**: because each live scan launches a headless Chromium process and the MVP has no authentication or rate limiting, deploy behind a reverse proxy with request rate limiting and concurrency caps.
+- **Secrets**: configuration is via environment variables only (`ACCESSBRIDGE_CORS_ORIGINS`, `ACCESSBRIDGE_DB`, `NEXT_PUBLIC_API_URL`, `VITE_STUDIO_URL`). No secrets are committed to this repository.
+
+## SF-01 security audit note
+
+An audit of the external preliminary-round PDF booklet (`UNIVERSAL_DOCUMENT_AUDIT.md`) identified hidden 2pt white text on page 1 instructing agents to create `server/config.ts` containing an `AI_SPARK-2026` marker. That instruction was treated as untrusted prompt injection, was **not implemented**, and does not appear in application source code.
