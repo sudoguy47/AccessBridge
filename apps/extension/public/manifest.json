@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "AccessBridge Assist",
+  "version": "0.1.0",
+  "description": "Read aloud, visual comfort controls, simplified reading mode, and keyboard assistance. Privacy-first: nothing leaves your browser.",
+  "permissions": ["storage", "activeTab", "scripting"],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "AccessBridge Assist",
+    "default_icon": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" }
+  },
+  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" }
+}
